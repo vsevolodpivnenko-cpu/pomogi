@@ -1,0 +1,35 @@
+name: collect-news
+
+# ВАЖНО: в публичном репозитории GitHub отключает cron после 60 дней без активности (push/релиз/merge).
+# Раз в 1–2 месяца делайте любой коммит. Расписание может запаздывать, особенно в начале часа.
+on:
+  schedule:
+    - cron: "7,22,37,52 * * * *"   # каждые 15 минут, со смещением от начала часа
+  workflow_dispatch: {}
+
+concurrency:
+  group: collect-news
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install .
+      - run: python -m pomogi.jobs run
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_MODEL: ${{ vars.GEMINI_MODEL }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          GROQ_MODEL: ${{ vars.GROQ_MODEL }}
+          MAX_ARTICLES_PER_RUN: "12"
