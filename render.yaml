@@ -1,0 +1,28 @@
+# Render Blueprint. Только бесплатный план; базу данных НЕ создаём здесь (Render Postgres Free удаляется через 30 дней),
+# используется внешняя Neon: строку подключения укажите вручную в панели Render.
+services:
+  - type: web
+    name: pomogi-bot
+    runtime: docker
+    plan: free
+    healthCheckPath: /healthz
+    autoDeploy: true
+    envVars:
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false
+      - key: TELEGRAM_WEBHOOK_SECRET
+        sync: false
+      - key: PUBLIC_BASE_URL
+        sync: false
+      - key: ADMIN_USER_IDS
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        value: gemini-3.1-flash-lite
+      - key: GROQ_MODEL
+        value: openai/gpt-oss-20b
