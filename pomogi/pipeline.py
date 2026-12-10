@@ -60,6 +60,10 @@ class Pipeline:
         self.repo, self.router, self.fetcher, self.settings = repo, router, fetcher, settings
         self.sources, self.now = list(sources), now
         self._sleep = sleep
+        self.max_event_age_days = (
+            30 if settings.news_filter_mode == "mvp"
+            else settings.max_event_age_days
+        )
 
     # ---------- сбор ----------
     async def collect(self, report: RunReport) -> None:
@@ -121,7 +125,7 @@ class Pipeline:
                 source_key=art.source_key,
                 published_at=art.published_at,
                 today=now.date(),
-                max_age_days=self.settings.max_event_age_days,
+                max_age_days=self.max_event_age_days,
             )
             if not validated.relevant:
                 await self.repo.mark_article(art.id, "irrelevant", note=validated.reason)
@@ -134,7 +138,7 @@ class Pipeline:
         from pomogi.events.dedup import EventSignature
 
         sig = EventSignature(v.event_type, v.title, v.country, v.city, v.event_date)
-        since = now - timedelta(days=self.settings.max_event_age_days * 2)
+        since = now - timedelta(days=self.max_event_age_days * 2)
         candidates = [(e.id, e.signature()) for e in await self.repo.recent_events(since)]
         event_id = find_match(sig, candidates)
 
@@ -189,7 +193,7 @@ class Pipeline:
         try:
             await self.collect(report)
             await self.analyze(report)
-            await self.repo.purge_before(now - timedelta(days=self.settings.max_event_age_days * 4))
+            await self.repo.purge_before(now - timedelta(days=self.max_event_age_days * 4))
             if report.deferred:
                 status = "deferred"
         except Exception as exc:
