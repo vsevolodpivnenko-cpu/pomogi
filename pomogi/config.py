@@ -24,6 +24,7 @@ class Settings(BaseModel):
     groq_api_key: str = ""
     groq_model: str = "openai/gpt-oss-20b"
 
+    news_filter_mode: str = "strict"
     max_event_age_days: int = Field(default=14, ge=1, le=365)
     max_articles_per_run: int = Field(default=12, ge=1, le=200)
     gemini_daily_budget: int = Field(default=200, ge=0)
@@ -65,6 +66,7 @@ class Settings(BaseModel):
             gemini_model=get("GEMINI_MODEL", "gemini-3.1-flash-lite"),
             groq_api_key=get("GROQ_API_KEY"),
             groq_model=get("GROQ_MODEL", "openai/gpt-oss-20b"),
+            news_filter_mode=get("NEWS_FILTER_MODE", "strict").lower(),
             max_event_age_days=num("MAX_EVENT_AGE_DAYS", 14),
             max_articles_per_run=num("MAX_ARTICLES_PER_RUN", 12),
             gemini_daily_budget=num("GEMINI_DAILY_BUDGET", 200),
