@@ -20,7 +20,7 @@ class Settings(BaseModel):
     database_url: str = ""
 
     gemini_api_key: str = ""
-    gemini_model: str = "gemini-3.1-flash-lite"
+    gemini_model: str = "gemini-3.5-flash-lite"
     groq_api_key: str = ""
     groq_model: str = "openai/gpt-oss-20b"
 
@@ -63,7 +63,7 @@ class Settings(BaseModel):
             admin_user_ids=frozenset(admins),
             database_url=get("DATABASE_URL"),
             gemini_api_key=get("GEMINI_API_KEY"),
-            gemini_model=get("GEMINI_MODEL", "gemini-3.1-flash-lite"),
+            gemini_model=get("GEMINI_MODEL", "gemini-3.5-flash-lite"),
             groq_api_key=get("GROQ_API_KEY"),
             groq_model=get("GROQ_MODEL", "openai/gpt-oss-20b"),
             news_filter_mode=get("NEWS_FILTER_MODE", "strict").lower(),
