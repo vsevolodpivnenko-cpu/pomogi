@@ -24,6 +24,18 @@ SOURCES: tuple[Source, ...] = (
     Source("bbc.co.uk", "BBC News — Science & Environment", "https://feeds.bbci.co.uk/news/science_and_environment/rss.xml"),
     Source("theguardian.com", "The Guardian — World", "https://www.theguardian.com/world/rss"),
     Source("theguardian.com", "The Guardian — Environment", "https://www.theguardian.com/uk/environment/rss"),
+    # Африка
+    Source("news24.com", "News24 — Africa", "https://www.news24.com/rss"),
+    Source("aljazeera.com", "Al Jazeera — Africa", "https://www.aljazeera.com/xml/rss/all.xml"),
+    # Южная Америка
+    Source("mercopress.com", "MercoPress", "https://en.mercopress.com/rss"),
+    Source("bbc.co.uk", "BBC News — Latin America", "https://feeds.bbci.co.uk/news/world/latin_america/rss.xml"),
+    # Азия
+    Source("channelnewsasia.com", "Channel NewsAsia", "https://www.channelnewsasia.com/api/v1/rss-outbound-feed?_format=xml"),
+    Source("bbc.co.uk", "BBC News — Asia", "https://feeds.bbci.co.uk/news/world/asia/rss.xml"),
+    # Австралия
+    Source("abc.net.au", "ABC News Australia", "https://www.abc.net.au/news/feed/2942460/rss.xml"),
+    Source("sbs.com.au", "SBS News", "https://www.sbs.com.au/news/feed"),
     # Reuters (RSS закрыт в 2019) и AP (RSS не работает с 2024, robots.txt просит не ходить) — не используются.
     # CNBC — бизнес-новости, по теме не подходит.
 )  # fmt: skip
