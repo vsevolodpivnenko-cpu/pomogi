@@ -95,7 +95,7 @@ def test_settings_from_env_parsing():
 
 def test_empty_env_values_fall_back_to_defaults():
     s = Settings.from_env({"GEMINI_MODEL": "", "GROQ_MODEL": "  ", "LOG_LEVEL": ""})
-    assert s.gemini_model == "gemini-3.1-flash-lite" and s.groq_model == "openai/gpt-oss-20b" and s.log_level == "INFO"
+    assert s.gemini_model == "gemini-3.5-flash-lite" and s.groq_model == "openai/gpt-oss-20b" and s.log_level == "INFO"
 
 
 def test_settings_rejects_bad_webhook_secret_and_require():
