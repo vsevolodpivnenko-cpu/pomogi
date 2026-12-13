@@ -26,7 +26,7 @@ class Settings(BaseModel):
 
     news_filter_mode: str = "strict"
     max_event_age_days: int = Field(default=14, ge=1, le=365)
-    max_articles_per_run: int = Field(default=12, ge=1, le=200)
+    max_articles_per_run: int = Field(default=25, ge=1, le=200)
     gemini_daily_budget: int = Field(default=200, ge=0)
     groq_daily_budget: int = Field(default=200, ge=0)
     log_level: str = "INFO"
