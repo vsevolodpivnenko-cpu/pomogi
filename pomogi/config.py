@@ -68,7 +68,7 @@ class Settings(BaseModel):
             groq_model=get("GROQ_MODEL", "openai/gpt-oss-20b"),
             news_filter_mode=get("NEWS_FILTER_MODE", "strict").lower(),
             max_event_age_days=num("MAX_EVENT_AGE_DAYS", 14),
-            max_articles_per_run=num("MAX_ARTICLES_PER_RUN", 12),
+            max_articles_per_run=num("MAX_ARTICLES_PER_RUN", 25),
             gemini_daily_budget=num("GEMINI_DAILY_BUDGET", 200),
             groq_daily_budget=num("GROQ_DAILY_BUDGET", 200),
             log_level=get("LOG_LEVEL", "INFO").upper() or "INFO",
