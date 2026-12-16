@@ -60,17 +60,17 @@ def test_injection_detector():
 def test_redact_secrets():
     s = (
         "token 123456789:AAFabcdefghijklmnopqrstuvwxyz0123456 key AIzaSyA1234567890abcdefghijklmn "
-        "groq gsk_abcdefghijklmnopqrstuvwxyz Authorization: Bearer abcdef1234567890xyz "
+        "deepseek sk-abcdefghijklmnopqrstuvwxyz Authorization: Bearer abcdef1234567890xyz "
         "db postgresql+asyncpg://user:p4ssw0rd@host/db secret_token=abc123def456"
     )
     out = redact(s)
-    for leaked in ("AAFabcdef", "AIzaSyA1234", "gsk_abcdef", "abcdef1234567890xyz", "p4ssw0rd", "abc123def456"):
+    for leaked in ("AAFabcdef", "AIzaSyA1234", "sk_abcdef", "abcdef1234567890xyz", "p4ssw0rd", "abc123def456"):
         assert leaked not in out
     assert "user:[REDACTED]@host" in out
 
 
 def test_logging_filter_redacts_args_and_exceptions():
-    rec = logging.LogRecord("x", logging.ERROR, __file__, 1, "key=%s", ("gsk_abcdefghijklmnopqrstuvwxyz",), None)
+    rec = logging.LogRecord("x", logging.ERROR, __file__, 1, "key=%s", ("sk_abcdefghijklmnopqrstuvwxyz",), None)
     try:
         raise RuntimeError("fail AIzaSyA1234567890abcdefghijklmn")
     except RuntimeError:
@@ -94,8 +94,8 @@ def test_settings_from_env_parsing():
 
 
 def test_empty_env_values_fall_back_to_defaults():
-    s = Settings.from_env({"GEMINI_MODEL": "", "GROQ_MODEL": "  ", "LOG_LEVEL": ""})
-    assert s.gemini_model == "gemini-3.5-flash-lite" and s.groq_model == "openai/gpt-oss-20b" and s.log_level == "INFO"
+    s = Settings.from_env({"GEMINI_MODEL": "", "DEEPSEEK_MODEL": "  ", "LOG_LEVEL": ""})
+    assert s.gemini_model == "gemini-3.5-flash-lite" and s.deepseek_model == "deepseek-chat" and s.log_level == "INFO"
 
 
 def test_settings_rejects_bad_webhook_secret_and_require():

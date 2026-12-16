@@ -118,7 +118,7 @@ def test_failover_to_backup_provider_inside_pipeline():
 
         repo = InMemoryRepository()
         primary = FakeProvider("gemini", [QuotaExhausted("daily")] * 20)
-        backup = FakeProvider("groq", llm_responder)
+        backup = FakeProvider("deepseek", llm_responder)
         router = LLMRouter([primary, backup], now=lambda: NOW, sleep=nosleep)
         await make_pipeline(repo, router, FakeFetcher(default_feeds())).run()
         return repo, primary, backup

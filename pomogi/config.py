@@ -21,15 +21,15 @@ class Settings(BaseModel):
 
     gemini_api_key: str = ""
     gemini_model: str = "gemini-3.5-flash-lite"
-    groq_api_key: str = ""
-    groq_model: str = "openai/gpt-oss-20b"
+    deepseek_api_key: str = ""
+    deepseek_model: str = "deepseek-chat"
 
     news_filter_mode: str = "strict"
     max_event_age_days: int = Field(default=14, ge=1, le=365)
     max_articles_per_run: int = Field(default=25, ge=1, le=200)
     pregenerate_prayers: bool = True
     gemini_daily_budget: int = Field(default=200, ge=0)
-    groq_daily_budget: int = Field(default=200, ge=0)
+    deepseek_daily_budget: int = Field(default=200, ge=0)
     log_level: str = "INFO"
 
     @field_validator("telegram_webhook_secret")
@@ -71,14 +71,14 @@ class Settings(BaseModel):
             database_url=get("DATABASE_URL"),
             gemini_api_key=get("GEMINI_API_KEY"),
             gemini_model=get("GEMINI_MODEL", "gemini-3.5-flash-lite"),
-            groq_api_key=get("GROQ_API_KEY"),
-            groq_model=get("GROQ_MODEL", "openai/gpt-oss-20b"),
+            deepseek_api_key=get("DEEPSEEK_API_KEY"),
+            deepseek_model=get("DEEPSEEK_MODEL", "deepseek-chat"),
             news_filter_mode=get("NEWS_FILTER_MODE", "strict").lower(),
             max_event_age_days=num("MAX_EVENT_AGE_DAYS", 14),
             max_articles_per_run=num("MAX_ARTICLES_PER_RUN", 25),
             pregenerate_prayers=flag("PREGENERATE_PRAYERS", True),
             gemini_daily_budget=num("GEMINI_DAILY_BUDGET", 200),
-            groq_daily_budget=num("GROQ_DAILY_BUDGET", 200),
+            deepseek_daily_budget=num("DEEPSEEK_DAILY_BUDGET", 200),
             log_level=get("LOG_LEVEL", "INFO").upper() or "INFO",
         )
 
