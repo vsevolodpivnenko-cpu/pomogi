@@ -155,6 +155,11 @@ class BotService:
         saved = await self.repo.get_prayer(user_id, event_id)  # повторная проверка под замком
         if saved is not None:
             return Reply(f"{html.escape(saved.text)}\n\n{PRAYER_FOOTER}", _kb(next_row))
+        pre = await self.repo.get_pregenerated_prayer(event_id)
+        if pre is not None:
+            text, provider = pre
+            stored = await self.repo.save_prayer(user_id, event_id, text, provider)
+            return Reply(f"{html.escape(stored.text)}\n\n{PRAYER_FOOTER}", _kb(next_row))
         retry_row = (Button(BTN_PRAY, f"pray:{event_id}"),)
         if not self._limiter.allow(user_id):
             return Reply("Слишком часто. Подождите немного и нажмите «ПОМОЧЬ» ещё раз.", _kb(retry_row, next_row))

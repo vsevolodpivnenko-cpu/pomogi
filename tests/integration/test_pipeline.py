@@ -5,6 +5,7 @@ from __future__ import annotations
 
 from pomogi.collector.fetcher import FetchError
 from pomogi.collector.sources import MAX_CONSECUTIVE_FAILURES
+from pomogi.config import Settings
 from pomogi.domain import FactStatus, Metric
 from pomogi.llm.base import QuotaExhausted
 from pomogi.pipeline import JOB_KEY
@@ -196,3 +197,77 @@ def test_hallucinated_numbers_never_reach_database():
     repo = run(go())
     metrics = {sf.fact.metric: sf.fact.value for sf in repo.facts}
     assert Metric.DEAD not in metrics and metrics[Metric.INJURED] == 45
+
+
+def test_pregenerated_prayer_created_for_new_event():
+    async def go():
+        repo = InMemoryRepository()
+        router, _ = make_router()
+        report = await make_pipeline(repo, router, FakeFetcher(default_feeds())).run()
+        return repo, report
+
+    repo, report = run(go())
+    assert report.new_events == 1
+    assert len(repo.preg_prayers) == 1
+    eid = next(iter(repo.events))
+    text, provider = repo.preg_prayers[eid]
+    assert "Господи" in text and provider == "gemini"
+
+
+def test_pregenerated_prayer_not_regrown_on_rerun():
+    """При повторном прогоне новые молитвы не добавляются, LLM не вызывается лишний раз."""
+    async def go():
+        repo = InMemoryRepository()
+        router, prov = make_router()
+        fetcher = FakeFetcher(default_feeds())
+        await make_pipeline(repo, router, fetcher).run()
+        prayers_first = len(repo.preg_prayers)
+        calls_first = len(prov.calls)
+        report = await make_pipeline(repo, router, fetcher).run()
+        return repo, report, prayers_first, calls_first, len(prov.calls)
+
+    repo, report, prayers_first, calls_first, calls_second = run(go())
+    assert report.new_events == 0
+    assert len(repo.preg_prayers) == prayers_first
+    assert calls_second == calls_first
+
+
+def test_pregenerate_prayers_flag_disabled_skips_generation():
+    async def go():
+        from pomogi.pipeline import Pipeline
+
+        repo = InMemoryRepository()
+        router, _ = make_router()
+        settings = Settings()
+        settings.pregenerate_prayers = False
+        pipeline = Pipeline(
+            repo, router, FakeFetcher(default_feeds()), settings, sources=(BBC, GUARDIAN)
+        )
+        report = await pipeline.run()
+        return repo, report
+
+    repo, report = run(go())
+    assert report.new_events == 1
+    assert len(repo.preg_prayers) == 0
+
+
+def test_pregenerate_prayer_provider_failure_does_not_abort_pipeline():
+    """Генерация молитвы падает — конвейер не прерывается, событие остаётся."""
+    from pomogi.llm.base import ProviderUnavailable
+
+    async def go():
+        repo = InMemoryRepository()
+
+        def script(request):
+            if "строгий редактор" in request.system or "Ты помогаешь составить" in request.system:
+                raise ProviderUnavailable("boom")
+            return llm_responder(request)
+
+        router, _ = make_router(script)
+        report = await make_pipeline(repo, router, FakeFetcher(default_feeds())).run()
+        return repo, report
+
+    repo, report = run(go())
+    assert report.new_events == 1
+    assert len(repo.preg_prayers) == 0
+    assert len(repo.events) == 1

@@ -130,6 +130,16 @@ class GeneratedPrayer(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
+class PregeneratedPrayer(Base):
+    __tablename__ = "pregenerated_prayers"
+    __table_args__ = (UniqueConstraint("event_id", name="uq_pregenerated_prayer_event_id"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    event_id: Mapped[int] = mapped_column(ForeignKey("disaster_events.id", ondelete="CASCADE"), index=True)
+    text: Mapped[str] = mapped_column(Text)
+    provider: Mapped[str] = mapped_column(String(30))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
 class ProcessingJob(Base):
     __tablename__ = "processing_jobs"
     key: Mapped[str] = mapped_column(String(60), primary_key=True)

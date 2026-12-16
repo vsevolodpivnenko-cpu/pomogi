@@ -274,6 +274,33 @@ class SqlRepository:
             s.add(m.GeneratedPrayer(user_id=uid, event_id=event_id, text=text, provider=provider, created_at=now))
         return StoredPrayer(telegram_id, event_id, text, provider, now)
 
+    async def get_pregenerated_prayer(self, event_id: int) -> tuple[str, str] | None:
+        from sqlalchemy import select
+
+        async with self._sf() as s:
+            r = await s.scalar(
+                select(m.PregeneratedPrayer).where(m.PregeneratedPrayer.event_id == event_id)
+            )
+            return (r.text, r.provider) if r else None
+
+    async def save_pregenerated_prayer(self, event_id: int, text: str, provider: str) -> None:
+        from sqlalchemy import select
+
+        async with self._sf() as s, s.begin():
+            exists = await s.scalar(
+                select(m.PregeneratedPrayer.id).where(m.PregeneratedPrayer.event_id == event_id)
+            )
+            if exists is not None:
+                return
+            s.add(
+                m.PregeneratedPrayer(
+                    event_id=event_id,
+                    text=text,
+                    provider=provider,
+                    created_at=datetime.now(timezone.utc),
+                )
+            )
+
     # ----- задачи / мониторинг -----
     async def acquire_job(self, key: str, ttl_seconds: int, now: datetime) -> bool:
         """Атомарный захват: UPDATE ... WHERE (не running или истёк срок) с проверкой числа изменённых строк."""

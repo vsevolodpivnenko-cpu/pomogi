@@ -29,6 +29,7 @@ class InMemoryRepository:
         self.users: dict[int, UserRecord] = {}
         self.seen: set[tuple[int, int]] = set()
         self.prayers: dict[tuple[int, int], StoredPrayer] = {}
+        self.preg_prayers: dict[int, tuple[str, str]] = {}  # event_id -> (text, provider)
         self.jobs: dict[str, tuple[str, datetime]] = {}  # key -> (status, locked_until)
         self.job_log: list[tuple[str, str, str]] = []
         self.usage: dict[tuple[str, str], list[int]] = {}
@@ -144,6 +145,13 @@ class InMemoryRepository:
         p = StoredPrayer(telegram_id, event_id, text, provider, datetime.now().astimezone())
         self.prayers[key] = p
         return p
+
+    async def get_pregenerated_prayer(self, event_id: int) -> tuple[str, str] | None:
+        return self.preg_prayers.get(event_id)
+
+    async def save_pregenerated_prayer(self, event_id: int, text: str, provider: str) -> None:
+        if event_id not in self.preg_prayers:
+            self.preg_prayers[event_id] = (text, provider)
 
     # ----- задачи / мониторинг -----
     async def acquire_job(self, key: str, ttl_seconds: int, now: datetime) -> bool:

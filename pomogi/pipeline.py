@@ -17,6 +17,7 @@ from pomogi.events.dedup import content_fingerprint, find_match
 from pomogi.events.facts import FactChange, detect_change
 from pomogi.llm.base import AllProvidersUnavailable
 from pomogi.llm.router import LLMRouter
+from pomogi.prayer.generator import PrayerGenerator, PrayerRejected
 from pomogi.storage.base import ArticleRecord, EventRecord, Repository
 
 log = logging.getLogger(__name__)
@@ -56,10 +57,13 @@ class Pipeline:
         sources: Sequence[Source] = SOURCES,
         now: Callable[[], datetime] = _utcnow,
         sleep: Callable[[float], object] | None = None,
+        prayers: PrayerGenerator | None = None,
     ) -> None:
         self.repo, self.router, self.fetcher, self.settings = repo, router, fetcher, settings
         self.sources, self.now = list(sources), now
         self._sleep = sleep
+        self._prayers = prayers or PrayerGenerator(router)
+        self._new_event_ids: list[int] = []
         self.max_event_age_days = (
             30 if settings.news_filter_mode == "mvp"
             else settings.max_event_age_days
@@ -102,6 +106,7 @@ class Pipeline:
     # ---------- анализ ----------
     async def analyze(self, report: RunReport) -> None:
         now = self.now()
+        self._new_event_ids = []
         pending = await self.repo.pending_articles(self.settings.max_articles_per_run)
         for art in pending:
             try:
@@ -134,6 +139,10 @@ class Pipeline:
             await self._store(art, validated, report, now)
             report.processed += 1
 
+        if self.settings.pregenerate_prayers:
+            for eid in self._new_event_ids:
+                await self._pregenerate_prayer(eid)
+
     async def _store(self, art: ArticleRecord, v, report: RunReport, now: datetime) -> None:  # type: ignore[no-untyped-def]
         from pomogi.events.dedup import EventSignature
 
@@ -152,6 +161,7 @@ class Pipeline:
                 )  # fmt: skip
             )
             report.new_events += 1
+            self._new_event_ids.append(event_id)
         else:
             events = {e.id: e for e in await self.repo.recent_events(since)}
             ev = events[event_id]
@@ -180,6 +190,19 @@ class Pipeline:
                 await self.repo.add_fact_history(event_id, change)
                 report.facts_added += 1
         await self.repo.mark_article(art.id, "processed", event_id=event_id, note="; ".join(v.rejected)[:300] or None)
+
+    async def _pregenerate_prayer(self, event_id: int) -> None:
+        card = await self.repo.get_card(event_id)
+        if card is None:
+            return
+        try:
+            prayer = await self._prayers.generate(card)
+        except (AllProvidersUnavailable, PrayerRejected) as exc:
+            log.warning(
+                "Предварительная молитва не сгенерирована для события %s: %s", event_id, exc
+            )
+            return
+        await self.repo.save_pregenerated_prayer(event_id, prayer.text, prayer.provider)
 
     # ---------- запуск ----------
     async def run(self) -> RunReport:

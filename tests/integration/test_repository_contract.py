@@ -141,3 +141,16 @@ def test_purge_keeps_articles_linked_to_events(make_repo):
 
     removed, stats = run(go())
     assert removed == 1 and stats["articles"] == 1
+
+
+def test_pregenerated_prayer_get_save(make_repo):
+    async def go():
+        r = await make_repo()
+        eid = await r.create_event(event())
+        assert await r.get_pregenerated_prayer(eid) is None
+        await r.save_pregenerated_prayer(eid, "text one", "gemini")
+        await r.save_pregenerated_prayer(eid, "text two", "groq")  # идемпотентно: не перезаписывает
+        return await r.get_pregenerated_prayer(eid), await r.get_pregenerated_prayer(999)
+
+    stored, missing = run(go())
+    assert stored == ("text one", "gemini") and missing is None

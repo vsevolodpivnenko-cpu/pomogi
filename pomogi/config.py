@@ -27,6 +27,7 @@ class Settings(BaseModel):
     news_filter_mode: str = "strict"
     max_event_age_days: int = Field(default=14, ge=1, le=365)
     max_articles_per_run: int = Field(default=25, ge=1, le=200)
+    pregenerate_prayers: bool = True
     gemini_daily_budget: int = Field(default=200, ge=0)
     groq_daily_budget: int = Field(default=200, ge=0)
     log_level: str = "INFO"
@@ -56,6 +57,12 @@ class Settings(BaseModel):
             raw = get(name)
             return int(raw) if raw.isdigit() else default
 
+        def flag(name: str, default: bool) -> bool:
+            raw = get(name)
+            if raw == "":
+                return default
+            return raw.lower() not in ("0", "false", "no", "off")
+
         return cls(
             telegram_bot_token=get("TELEGRAM_BOT_TOKEN"),
             telegram_webhook_secret=get("TELEGRAM_WEBHOOK_SECRET"),
@@ -69,6 +76,7 @@ class Settings(BaseModel):
             news_filter_mode=get("NEWS_FILTER_MODE", "strict").lower(),
             max_event_age_days=num("MAX_EVENT_AGE_DAYS", 14),
             max_articles_per_run=num("MAX_ARTICLES_PER_RUN", 25),
+            pregenerate_prayers=flag("PREGENERATE_PRAYERS", True),
             gemini_daily_budget=num("GEMINI_DAILY_BUDGET", 200),
             groq_daily_budget=num("GROQ_DAILY_BUDGET", 200),
             log_level=get("LOG_LEVEL", "INFO").upper() or "INFO",
