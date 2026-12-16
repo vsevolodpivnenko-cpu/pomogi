@@ -142,7 +142,7 @@ def test_llm_down_gives_polite_retry():
         return await svc.on_callback(U, f"pray:{eid}"), repo
 
     r, repo = run(go())
-    assert "Попробуйте позже" in r.text and repo.prayers == {}
+    assert "Токены кончились" in r.text and repo.prayers == {}
 
 
 def test_rate_limiter_protects_free_quota():

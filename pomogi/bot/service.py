@@ -26,6 +26,11 @@ PRAYER_FOOTER = (
 )
 
 
+def _is_quota_exhausted(st: dict[str, object]) -> bool:
+    reason = str(st.get("reason", ""))
+    return "квота" in reason or "бюджет" in reason
+
+
 @dataclass(frozen=True)
 class Button:
     text: str
@@ -165,7 +170,21 @@ class BotService:
             return Reply("Слишком часто. Подождите немного и нажмите «ПОМОЧЬ» ещё раз.", _kb(retry_row, next_row))
         try:
             prayer = await self.prayers.generate(card)
-        except (AllProvidersUnavailable, PrayerRejected) as exc:
+        except PrayerRejected as exc:
+            log.warning("Молитва не отправлена: %s", exc)
+            return Reply(
+                "Сейчас не удалось составить проверенный текст молитвы. Попробуйте позже.",
+                _kb(retry_row, next_row),
+            )
+        except AllProvidersUnavailable as exc:
+            if self._status:
+                statuses = self._status()
+            if statuses and all(
+                not s.get("available", True)
+                and _is_quota_exhausted(s)
+                for s in statuses.values()
+            ):
+                    return Reply("Токены кончились", _kb(retry_row, next_row))
             log.warning("Молитва не отправлена: %s", exc)
             return Reply(
                 "Сейчас не удалось составить проверенный текст молитвы. Попробуйте позже.",
