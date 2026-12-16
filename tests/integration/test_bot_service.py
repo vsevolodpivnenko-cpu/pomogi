@@ -7,7 +7,7 @@ from datetime import timedelta
 
 from pomogi.bot.service import PRAYER_FOOTER, BotService, _Limiter
 from pomogi.domain import Metric, ValidatedFact
-from pomogi.llm.base import QuotaExhausted
+from pomogi.llm.base import ProviderUnavailable, QuotaExhausted
 from pomogi.llm.router import LLMRouter
 from pomogi.prayer.generator import PrayerGenerator
 from pomogi.storage.memory import InMemoryRepository
@@ -17,13 +17,14 @@ from tests.helpers import GOOD_PRAYER, llm_responder, nosleep, seed_event
 U = 1001
 
 
-def make(script=llm_responder, **kw):
+def make(script=llm_responder, providers=None, **kw):
     repo = InMemoryRepository()
-    prov = FakeProvider("gemini", script)
-    router = LLMRouter([prov], now=lambda: NOW, sleep=nosleep)
+    if providers is None:
+        providers = [FakeProvider("gemini", script)]
+    router = LLMRouter(providers, now=lambda: NOW, sleep=nosleep)
     svc = BotService(repo, PrayerGenerator(router), kw.pop("admin_ids", frozenset()), provider_status=router.status,
                      limiter=kw.pop("limiter", _Limiter(min_gap=0.0, per_hour=100)), now=lambda: NOW)  # fmt: skip
-    return repo, svc, prov
+    return repo, svc, providers
 
 
 def texts(reply):
@@ -44,7 +45,7 @@ def test_no_events_message():
 
 def test_full_user_flow_help_pray_next():
     async def go():
-        repo, svc, prov = make()
+        repo, svc, providers = make()
         e1 = await seed_event(repo, published=NOW - timedelta(hours=5), title="Older flood in Peru")
         e2 = await seed_event(repo, title="Fresh earthquake in Turkey")
         card = await svc.on_callback(U, "help")
@@ -77,12 +78,12 @@ def test_card_shows_unknown_and_conflict_and_escapes_html():
 
 def test_prayer_is_idempotent_no_second_llm_call():
     async def go():
-        repo, svc, prov = make()
+        repo, svc, providers = make()
         eid = await seed_event(repo)
         r1 = await svc.on_callback(U, f"pray:{eid}")
-        calls = len(prov.calls)
+        calls = len(providers[0].calls)
         r2 = await svc.on_callback(U, f"pray:{eid}")
-        return r1, r2, calls, len(prov.calls), repo
+        return r1, r2, calls, len(providers[0].calls), repo
 
     r1, r2, c1, c2, repo = run(go())
     assert r1.text == r2.text and c1 == c2 and len(repo.prayers) == 1
@@ -110,23 +111,23 @@ def test_double_tap_runs_generation_once():
 
 
 def test_invalid_callbacks_are_ignored_without_side_effects():
-    repo, svc, prov = make()
+    repo, svc, providers = make()
     for bad in (None, "", "pray:abc", "pray:1; DROP TABLE", "admin", "x" * 200):
         assert run(svc.on_callback(U, bad)) is None
-    assert not repo.users and not prov.calls
+    assert not repo.users and not providers[0].calls
 
 
 def test_prayer_for_unknown_event():
-    _, svc, prov = make()
+    _, svc, providers = make()
     r = run(svc.on_callback(U, "pray:999"))
-    assert "недоступно" in r.text and not prov.calls
+    assert "недоступно" in r.text and not providers[0].calls
 
 
 def test_prayer_not_sent_when_checks_fail_and_not_saved():
     bad = GOOD_PRAYER.replace("жизни", "12 жизней")
 
     async def go():
-        repo, svc, prov = make([bad, bad])
+        repo, svc, providers = make([bad, bad])
         eid = await seed_event(repo)
         return await svc.on_callback(U, f"pray:{eid}"), repo
 
@@ -142,7 +143,29 @@ def test_llm_down_gives_polite_retry():
         return await svc.on_callback(U, f"pray:{eid}"), repo
 
     r, repo = run(go())
-    assert "Токены кончились" in r.text and repo.prayers == {}
+    assert "Гемини исчерпал лимит токенов" in r.text and repo.prayers == {}
+
+
+def test_llm_down_combined_error_message():
+    """Пользователь видит причину по каждому провайдеру через слэш."""
+    async def go():
+        repo = InMemoryRepository()
+        providers = [
+            FakeProvider("gemini", [QuotaExhausted("daily")]),
+            FakeProvider("deepseek", [ProviderUnavailable("503")] * 3),
+        ]
+        router = LLMRouter(providers, now=lambda: NOW, sleep=nosleep)
+        svc = BotService(
+            repo, PrayerGenerator(router),
+            provider_status=router.status,
+            limiter=_Limiter(min_gap=0.0, per_hour=100), now=lambda: NOW,
+        )
+        eid = await seed_event(repo)
+        return await svc.on_callback(U, f"pray:{eid}"), repo
+
+    r, repo = run(go())
+    assert "Гемини исчерпал лимит токенов / Дипсик недоступен" in r.text
+    assert repo.prayers == {}
 
 
 def test_rate_limiter_protects_free_quota():
@@ -161,9 +184,9 @@ def test_rate_limiter_protects_free_quota():
 
 def test_limited_prayer_request_does_not_call_llm():
     async def go():
-        repo, svc, prov = make(limiter=_Limiter(per_hour=0, min_gap=0.0))
+        repo, svc, providers = make(limiter=_Limiter(per_hour=0, min_gap=0.0))
         eid = await seed_event(repo)
-        return await svc.on_callback(U, f"pray:{eid}"), prov
+        return await svc.on_callback(U, f"pray:{eid}"), providers[0]
 
     r, prov = run(go())
     assert "Слишком часто" in r.text and not prov.calls

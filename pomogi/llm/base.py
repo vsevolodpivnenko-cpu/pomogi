@@ -37,6 +37,16 @@ class InvalidResponse(LLMError):
 class AllProvidersUnavailable(LLMError):
     """Ни один провайдер не смог выполнить запрос; операцию нужно отложить."""
 
+    def __init__(
+        self,
+        message: str = "ни один провайдер не доступен",
+        provider_errors: list[tuple[str, str, str]] | None = None,
+    ) -> None:
+        super().__init__(message)
+        # Каждая запись: (имя провайдера, категория ошибки, деталь)
+        # категории: "quota", "rate_limit", "auth", "unavailable", "invalid", "disabled"
+        self.provider_errors: list[tuple[str, str, str]] = provider_errors or []
+
 
 @dataclass(frozen=True)
 class LLMRequest:

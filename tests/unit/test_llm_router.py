@@ -106,8 +106,23 @@ def test_falls_over_after_attempts_exhausted():
 def test_all_unavailable_raises_so_job_is_deferred():
     a = FakeProvider("gemini", [QuotaExhausted("d")])
     b = FakeProvider("deepseek", [RateLimited("429")])
-    with pytest.raises(AllProvidersUnavailable):
+    with pytest.raises(AllProvidersUnavailable) as ei:
         run(router([a, b]).generate_text(system="s", user="u"))
+    assert ei.value.provider_errors == [
+        ("gemini", "quota", "исчерпана бесплатная квота"),
+        ("deepseek", "rate_limit", "429"),
+    ]
+
+
+def test_all_unavailable_provider_errors_categories():
+    """Каждая категория ошибки попадает в provider_errors с правильной категорией."""
+    a = FakeProvider("gemini", [AuthError("403")])
+    b = FakeProvider("deepseek", [ProviderUnavailable("503")] * 3)
+    with pytest.raises(AllProvidersUnavailable) as ei:
+        run(router([a, b]).generate_text(system="s", user="u"))
+    cats = {name: cat for name, cat, _ in ei.value.provider_errors}
+    assert cats["gemini"] == "auth"
+    assert cats["deepseek"] == "unavailable"
 
 
 def test_own_daily_budget_stops_calls_before_provider_quota():

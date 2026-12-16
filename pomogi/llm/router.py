@@ -126,11 +126,11 @@ class LLMRouter:
                 log.exception("Не удалось записать ProviderUsage")
 
     async def _run(self, request: LLMRequest, parse: Callable[[str], T]) -> tuple[T, str]:
-        errors: list[str] = []
+        errors: list[tuple[str, str, str]] = []
         for provider in self.providers:
             name = provider.name
             if not self.available(name):
-                errors.append(f"{name}: недоступен ({self._states[name].reason or 'отключён'})")
+                errors.append((name, "disabled", self._states[name].reason or "отключён"))
                 continue
             for attempt in range(1, self.max_attempts + 1):
                 try:
@@ -141,7 +141,7 @@ class LLMRouter:
                     try:
                         return parse(raw), name
                     except InvalidResponse as exc:
-                        errors.append(f"{name}: {exc}")
+                        errors.append((name, "invalid", str(exc)))
                         break  # следующий провайдер
                 except RateLimited as exc:
                     await self._record(name, False)
@@ -150,17 +150,17 @@ class LLMRouter:
                     delay = min(60.0 * 2 ** (st.rate_limit_streak - 1), MAX_RATE_LIMIT_BACKOFF)
                     delay = max(delay, exc.retry_after or 0.0)
                     self._disable(name, self.now() + timedelta(seconds=delay), "429 rate limit")
-                    errors.append(f"{name}: rate limited")
+                    errors.append((name, "rate_limit", str(exc)))
                     break
                 except QuotaExhausted:
                     await self._record(name, False)
                     self._disable(name, self._next_utc_midnight(), "исчерпана бесплатная квота")
-                    errors.append(f"{name}: квота исчерпана")
+                    errors.append((name, "quota", "исчерпана бесплатная квота"))
                     break
                 except AuthError as exc:
                     await self._record(name, False)
                     self._disable(name, self.now() + timedelta(hours=24), f"ошибка доступа: {exc}")
-                    errors.append(f"{name}: ошибка доступа")
+                    errors.append((name, "auth", str(exc)))
                     break
                 except ProviderUnavailable as exc:
                     await self._record(name, False)
@@ -171,12 +171,15 @@ class LLMRouter:
                         continue
                     if st.failure_streak >= 3:
                         self._disable(name, self.now() + timedelta(minutes=5), "серия сетевых ошибок")
-                    errors.append(f"{name}: недоступен ({exc})")
+                    errors.append((name, "unavailable", str(exc)))
                 except InvalidResponse as exc:
                     await self._record(name, False)
-                    errors.append(f"{name}: {exc}")
+                    errors.append((name, "invalid", str(exc)))
                     break
-        raise AllProvidersUnavailable("; ".join(errors) or "нет настроенных провайдеров")
+        raise AllProvidersUnavailable(
+            message="; ".join(f"{n}: {d}" for n, _, d in errors) or "нет настроенных провайдеров",
+            provider_errors=errors,
+        )
 
     async def generate_text(
         self, *, system: str, user: str, temperature: float = 0.7, max_tokens: int = 700

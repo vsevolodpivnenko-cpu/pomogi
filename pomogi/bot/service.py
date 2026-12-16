@@ -31,6 +31,30 @@ def _is_quota_exhausted(st: dict[str, object]) -> bool:
     return "квота" in reason or "бюджет" in reason
 
 
+_PROVIDER_RU = {"gemini": "Гемини", "deepseek": "Дипсик"}
+
+
+def _format_provider_errors(errors: list[tuple[str, str, str]]) -> str:
+    parts: list[str] = []
+    for name, category, _detail in errors:
+        provider = _PROVIDER_RU.get(name, name)
+        if category == "quota":
+            parts.append(f"{provider} исчерпал лимит токенов")
+        elif category == "rate_limit":
+            parts.append(f"{provider} временно перегружен (лимит запросов)")
+        elif category == "auth":
+            parts.append(f"{provider} ошибка доступа")
+        elif category == "unavailable":
+            parts.append(f"{provider} недоступен")
+        elif category == "invalid":
+            parts.append(f"{provider} некорректный ответ")
+        elif category == "disabled":
+            parts.append(f"{provider} отключён")
+        else:
+            parts.append(f"{provider} ошибка")
+    return " / ".join(parts)
+
+
 @dataclass(frozen=True)
 class Button:
     text: str
@@ -177,17 +201,12 @@ class BotService:
                 _kb(retry_row, next_row),
             )
         except AllProvidersUnavailable as exc:
-            if self._status:
-                statuses = self._status()
-            if statuses and all(
-                not s.get("available", True)
-                and _is_quota_exhausted(s)
-                for s in statuses.values()
-            ):
-                    return Reply("Токены кончились", _kb(retry_row, next_row))
-            log.warning("Молитва не отправлена: %s", exc)
+            if exc.provider_errors:
+                reason = _format_provider_errors(exc.provider_errors)
+            else:
+                reason = str(exc)
             return Reply(
-                "Сейчас не удалось составить проверенный текст молитвы. Попробуйте позже.",
+                html.escape(reason),
                 _kb(retry_row, next_row),
             )
         stored = await self.repo.save_prayer(user_id, event_id, prayer.text, prayer.provider)
