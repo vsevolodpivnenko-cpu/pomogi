@@ -28,6 +28,29 @@ def _markup(reply: Reply):  # type: ignore[no-untyped-def]
     )
 
 
+async def _edit_or_answer(
+    message: Message,
+    text: str,
+    *,
+    reply_markup=None,
+    disable_web_page_preview: bool = True,
+) -> None:
+    from aiogram.exceptions import TelegramBadRequest
+
+    try:
+        await message.edit_text(
+            text,
+            reply_markup=reply_markup,
+            disable_web_page_preview=disable_web_page_preview,
+        )
+    except TelegramBadRequest:
+        await message.answer(
+            text,
+            reply_markup=reply_markup,
+            disable_web_page_preview=disable_web_page_preview,
+        )
+
+
 def build_dispatcher(service: BotService):  # type: ignore[no-untyped-def]
     from aiogram import Dispatcher, F, Router
     from aiogram.filters import Command, CommandStart
@@ -59,11 +82,14 @@ def build_dispatcher(service: BotService):  # type: ignore[no-untyped-def]
             reply = await service.on_callback(cb.from_user.id, cb.data)
         except Exception:
             log.exception("Ошибка обработчика callback")
-            await cb.message.answer("Произошла ошибка. Попробуйте ещё раз позже.")
+            await _edit_or_answer(cb.message, "Произошла ошибка. Попробуйте ещё раз позже.")
             return
         if reply is not None:
-            await cb.message.answer(
-                reply.text, reply_markup=_markup(reply), disable_web_page_preview=reply.disable_preview
+            await _edit_or_answer(
+                cb.message,
+                reply.text,
+                reply_markup=_markup(reply),
+                disable_web_page_preview=reply.disable_preview,
             )
 
     dp = Dispatcher()
