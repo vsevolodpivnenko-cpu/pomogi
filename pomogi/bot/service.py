@@ -108,7 +108,7 @@ class _Limiter:
     """Простой скользящий лимит на пользователя (защита бесплатной LLM-квоты)."""
 
     per_hour: int = 20
-    min_gap: float = 3.0
+    min_gap: float = 1.0
     clock: Callable[[], float] = time.monotonic
     _hits: dict[int, deque[float]] = field(default_factory=lambda: defaultdict(deque))
 
@@ -193,7 +193,7 @@ class BotService:
         if not self._limiter.allow(user_id):
             return Reply("Слишком часто. Подождите немного и нажмите «ПОМОЧЬ» ещё раз.", _kb(retry_row, next_row))
         try:
-            prayer = await self.prayers.generate(card)
+            prayer = await self.prayers.generate(card, review=False)
         except PrayerRejected as exc:
             log.warning("Молитва не отправлена: %s", exc)
             return Reply(

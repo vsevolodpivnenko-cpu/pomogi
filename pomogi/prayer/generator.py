@@ -153,11 +153,11 @@ class PrayerGenerator:
         )
         return verdict.problems()
 
-    async def generate(self, card: EventCard) -> Prayer:
+    async def generate(self, card: EventCard, review: bool = True) -> Prayer:
         brief = build_brief(card)
         prayer = await self._draft(brief, None, None)
         problems = check_prayer(prayer.text, brief)
-        if not problems:
+        if not problems and review:
             problems = await self._review(brief, prayer.text)
         if not problems:
             return prayer
@@ -165,7 +165,7 @@ class PrayerGenerator:
         log.info("Молитва не прошла проверку, одна корректирующая генерация: %s", problems)
         prayer = await self._draft(brief, problems, prayer.text)
         problems = check_prayer(prayer.text, brief)
-        if not problems:
+        if not problems and review:
             problems = await self._review(brief, prayer.text)
         if problems:
             raise PrayerRejected(problems)

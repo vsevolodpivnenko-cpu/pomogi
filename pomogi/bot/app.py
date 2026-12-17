@@ -52,7 +52,7 @@ def build_dispatcher(service: BotService):  # type: ignore[no-untyped-def]
 
     @router.callback_query(F.data)
     async def on_callback(cb: CallbackQuery) -> None:
-        await cb.answer()  # снимаем «часики» в любом случае
+        await cb.answer(text="Составляю молитву, подождите…")
         if cb.from_user is None or not isinstance(cb.message, Message):
             return
         try:
