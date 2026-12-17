@@ -15,7 +15,7 @@ BAD_DIGITS = GOOD_PRAYER.replace("жизни", "12 жизней")
 REVIEW_BAD = json.dumps(
     {
         "matches_facts": True, "no_invented_details": False, "living_and_dead_separated": True,
-        "theologically_acceptable": True, "natural_and_coherent": True, "notes": "выдуман возраст",
+        "theologically_acceptable": True, "natural_and_coherent": True, "style_matches_sample": True, "notes": "выдуман возраст",
     }
 )  # fmt: skip
 

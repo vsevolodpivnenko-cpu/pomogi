@@ -31,7 +31,7 @@ GOOD_PRAYER = (
 REVIEW_OK = json.dumps(
     {
         "matches_facts": True, "no_invented_details": True, "living_and_dead_separated": True,
-        "theologically_acceptable": True, "natural_and_coherent": True, "notes": None,
+        "theologically_acceptable": True, "natural_and_coherent": True, "style_matches_sample": True, "notes": None,
     }
 )  # fmt: skip
 
