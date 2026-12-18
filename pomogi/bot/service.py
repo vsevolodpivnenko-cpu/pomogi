@@ -192,25 +192,45 @@ class BotService:
         retry_row = (Button(BTN_PRAY, f"pray:{event_id}"),)
         if not self._limiter.allow(user_id):
             return Reply("Слишком часто. Подождите немного и нажмите «ПОМОЧЬ» ещё раз.", _kb(retry_row, next_row))
-        try:
-            prayer = await self.prayers.generate(card, review=False)
-        except PrayerRejected as exc:
-            log.warning("Молитва не отправлена: %s", exc)
-            return Reply(
-                "Сейчас не удалось составить проверенный текст молитвы. Попробуйте позже.",
-                _kb(retry_row, next_row),
-            )
-        except AllProvidersUnavailable as exc:
-            if exc.provider_errors:
-                reason = _format_provider_errors(exc.provider_errors)
-            else:
-                reason = str(exc)
-            return Reply(
-                html.escape(reason),
-                _kb(retry_row, next_row),
-            )
-        stored = await self.repo.save_prayer(user_id, event_id, prayer.text, prayer.provider)
-        return Reply(f"{html.escape(stored.text)}\n\n{PRAYER_FOOTER}", _kb(next_row))
+        MAX_ATTEMPTS = 3
+        RETRY_DELAY = 3  # seconds
+        reply: Reply | None = None
+        for attempt in range(1, MAX_ATTEMPTS + 1):
+            try:
+                prayer = await self.prayers.generate(card, review=False)
+                stored = await self.repo.save_prayer(
+                    user_id, event_id, prayer.text, prayer.provider
+                )
+                reply = Reply(f"{html.escape(stored.text)}\n\n{PRAYER_FOOTER}", _kb(next_row))
+                break
+            except PrayerRejected as exc:
+                log.warning(
+                    "Молитва не отправлена (попытка %d/%d): %s", attempt, MAX_ATTEMPTS, exc
+                )
+                if attempt == MAX_ATTEMPTS:
+                    reply = Reply(
+                        "Сейчас не удалось составить проверенный текст молитвы. Попробуйте позже.",
+                        _kb(retry_row, next_row),
+                    )
+                    break
+                await asyncio.sleep(RETRY_DELAY)
+            except AllProvidersUnavailable as exc:
+                log.warning(
+                    "Все провайдеры недоступны (попытка %d/%d): %s", attempt, MAX_ATTEMPTS, exc
+                )
+                if attempt == MAX_ATTEMPTS:
+                    if exc.provider_errors:
+                        reason = _format_provider_errors(exc.provider_errors)
+                    else:
+                        reason = str(exc)
+                    reply = Reply(
+                        html.escape(reason),
+                        _kb(retry_row, next_row),
+                    )
+                    break
+                await asyncio.sleep(RETRY_DELAY)
+        assert reply is not None
+        return reply
 
     # ----- вход -----
     async def on_start(self, telegram_id: int) -> Reply:

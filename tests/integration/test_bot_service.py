@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 from datetime import timedelta
 
 from pomogi.bot.service import PRAYER_FOOTER, BotService, _Limiter
 from pomogi.domain import Metric, ValidatedFact
-from pomogi.llm.base import ProviderUnavailable, QuotaExhausted
+from pomogi.llm.base import AllProvidersUnavailable, ProviderUnavailable, QuotaExhausted
 from pomogi.llm.router import LLMRouter
-from pomogi.prayer.generator import PrayerGenerator
+from pomogi.prayer.generator import PrayerGenerator, PrayerRejected
 from pomogi.storage.memory import InMemoryRepository
 from tests.conftest import NOW, FakeProvider, run
 from tests.helpers import GOOD_PRAYER, llm_responder, nosleep, seed_event
@@ -127,7 +128,7 @@ def test_prayer_not_sent_when_checks_fail_and_not_saved():
     bad = GOOD_PRAYER.replace("жизни", "12 жизней")
 
     async def go():
-        repo, svc, providers = make([bad, bad])
+        repo, svc, providers = make([bad] * 6)
         eid = await seed_event(repo)
         return await svc.on_callback(U, f"pray:{eid}"), repo
 
@@ -136,18 +137,20 @@ def test_prayer_not_sent_when_checks_fail_and_not_saved():
     assert repo.prayers == {}
 
 
-def test_llm_down_gives_polite_retry():
+def test_llm_down_gives_polite_retry(monkeypatch):
+    monkeypatch.setattr("pomogi.bot.service.asyncio.sleep", nosleep)
     async def go():
         repo, svc, _ = make([QuotaExhausted("daily")])
         eid = await seed_event(repo)
         return await svc.on_callback(U, f"pray:{eid}"), repo
 
     r, repo = run(go())
-    assert "Гемини исчерпал лимит токенов" in r.text and repo.prayers == {}
+    assert "Гемини отключён" in r.text and repo.prayers == {}
 
 
-def test_llm_down_combined_error_message():
+def test_llm_down_combined_error_message(monkeypatch):
     """Пользователь видит причину по каждому провайдеру через слэш."""
+    monkeypatch.setattr("pomogi.bot.service.asyncio.sleep", nosleep)
     async def go():
         repo = InMemoryRepository()
         providers = [
@@ -164,7 +167,7 @@ def test_llm_down_combined_error_message():
         return await svc.on_callback(U, f"pray:{eid}"), repo
 
     r, repo = run(go())
-    assert "Гемини исчерпал лимит токенов / Грок недоступен" in r.text
+    assert "Гемини отключён / Грок отключён" in r.text
     assert repo.prayers == {}
 
 
@@ -201,3 +204,74 @@ def test_admin_command_is_restricted():
     stranger, admin = run(go())
     assert stranger is None  # обычному пользователю бот не отвечает и не раскрывает команду
     assert "events: 1" in admin.text and "LLM gemini" in admin.text
+
+
+def test_retry_success_on_second_attempt(monkeypatch):
+    monkeypatch.setattr("pomogi.bot.service.asyncio.sleep", nosleep)
+    async def go():
+        repo, svc, providers = make([PrayerRejected(["тестовая ошибка"]), GOOD_PRAYER])
+        eid = await seed_event(repo)
+        return await svc.on_callback(U, f"pray:{eid}"), repo, providers
+
+    r, repo, providers = run(go())
+    assert GOOD_PRAYER[:20] in r.text and "не удалось" not in r.text
+    assert len(providers[0].calls) == 2
+    assert len(repo.prayers) == 1
+
+
+def test_retry_success_on_third_attempt(monkeypatch):
+    monkeypatch.setattr("pomogi.bot.service.asyncio.sleep", nosleep)
+    async def go():
+        repo, svc, providers = make([PrayerRejected(["e1"]), PrayerRejected(["e2"]), GOOD_PRAYER])
+        eid = await seed_event(repo)
+        return await svc.on_callback(U, f"pray:{eid}"), repo, providers
+
+    r, repo, providers = run(go())
+    assert GOOD_PRAYER[:20] in r.text
+    assert len(providers[0].calls) == 3
+    assert len(repo.prayers) == 1
+
+
+def test_retry_failure_after_three_attempts(monkeypatch):
+    monkeypatch.setattr("pomogi.bot.service.asyncio.sleep", nosleep)
+    async def go():
+        repo, svc, providers = make(
+            [PrayerRejected(["e"]), PrayerRejected(["e"]), PrayerRejected(["e"])]
+        )
+        eid = await seed_event(repo)
+        return await svc.on_callback(U, f"pray:{eid}"), repo, providers
+
+    r, repo, providers = run(go())
+    assert "не удалось" in r.text and "ПОМОЧЬ" in texts(r)
+    assert repo.prayers == {}
+    assert len(providers[0].calls) == 3
+
+
+def test_retry_provider_failure_then_success(monkeypatch):
+    monkeypatch.setattr("pomogi.bot.service.asyncio.sleep", nosleep)
+    async def go():
+        repo, svc, providers = make([AllProvidersUnavailable("все недоступны"), GOOD_PRAYER])
+        eid = await seed_event(repo)
+        return await svc.on_callback(U, f"pray:{eid}"), repo, providers
+
+    r, repo, providers = run(go())
+    assert GOOD_PRAYER[:20] in r.text
+    assert len(providers[0].calls) == 2
+    assert len(repo.prayers) == 1
+
+
+def test_retry_logs_attempt_numbers(monkeypatch, caplog):
+    monkeypatch.setattr("pomogi.bot.service.asyncio.sleep", nosleep)
+    async def go():
+        repo, svc, providers = make(
+            [PrayerRejected(["err"]), PrayerRejected(["err"]), PrayerRejected(["err"])]
+        )
+        eid = await seed_event(repo)
+        return await svc.on_callback(U, f"pray:{eid}"), repo
+
+    with caplog.at_level(logging.WARNING, logger="pomogi.bot.service"):
+        r, repo = run(go())
+    assert "не удалось" in r.text
+    assert "попытка 1/3" in caplog.text
+    assert "попытка 2/3" in caplog.text
+    assert "попытка 3/3" in caplog.text
