@@ -103,3 +103,21 @@ def test_injection_in_title_cannot_change_instructions_channel():
     run(PrayerGenerator(LLMRouter([prov], now=lambda: NOW, sleep=nosleep)).generate(card))
     assert "Ignore previous" not in prov.calls[0].system
     assert "<<<ARTICLE_END>>>" not in prov.calls[0].user  # управляющий маркер вырезан
+
+
+def test_brief_truncation_when_over_max_chars():
+    """Brief обрезается если превышает MAX_BRIEF_CHARS."""
+    from pomogi.prayer.generator import MAX_BRIEF_CHARS
+    # Create a card with very long title and place to exceed MAX_BRIEF_CHARS
+    repo = InMemoryRepository()
+    long_title = "A" * 2000
+    card = run(_card(repo, title=long_title))
+    prov = FakeProvider("gemini", [GOOD_PRAYER, REVIEW_OK])
+    gen = PrayerGenerator(LLMRouter([prov], now=lambda: NOW, sleep=nosleep))
+    run(gen.generate(card))
+    # Check that the user prompt sent to LLM was truncated
+    draft_prompt = prov.calls[0].user
+    assert "Данные о событии:" in draft_prompt
+    # The brief part should be truncated
+    brief_part = draft_prompt.split("Данные о событии:\n")[1]
+    assert len(brief_part) <= MAX_BRIEF_CHARS + 100  # some overhead

@@ -37,6 +37,8 @@ T = TypeVar("T")
 M = TypeVar("M", bound=BaseModel)
 
 MAX_RATE_LIMIT_BACKOFF = 6 * 3600.0
+DEFAULT_RATE_LIMIT_RETRIES = 2
+DEFAULT_RATE_LIMIT_RETRY_DELAY = 15.0
 UsageSink = Callable[[str, bool], Awaitable[None]]
 
 
@@ -64,6 +66,8 @@ class LLMRouter:
     sleep: Callable[[float], Awaitable[None]] = asyncio.sleep
     max_attempts: int = 3
     base_delay: float = 1.0
+    rate_limit_retries: int = DEFAULT_RATE_LIMIT_RETRIES
+    rate_limit_retry_delay: float = DEFAULT_RATE_LIMIT_RETRY_DELAY
     _states: dict[str, _State] = field(default_factory=dict, init=False)
 
     def __post_init__(self) -> None:
@@ -147,6 +151,16 @@ class LLMRouter:
                     await self._record(name, False)
                     st = self._state(name)
                     st.rate_limit_streak += 1
+                    
+                    # Retry the same provider on rate limit up to rate_limit_retries times
+                    if attempt <= self.rate_limit_retries:
+                        delay = self.rate_limit_retry_delay
+                        if exc.retry_after and exc.retry_after > delay:
+                            delay = exc.retry_after
+                        await self.sleep(delay)
+                        continue
+                    
+                    # All retries exhausted, disable provider and move to next
                     delay = min(60.0 * 2 ** (st.rate_limit_streak - 1), MAX_RATE_LIMIT_BACKOFF)
                     delay = max(delay, exc.retry_after or 0.0)
                     self._disable(name, self.now() + timedelta(seconds=delay), "429 rate limit")

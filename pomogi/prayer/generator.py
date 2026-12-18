@@ -23,6 +23,8 @@ SAMPLES_PATH = Path(__file__).resolve().parent.parent / "llm" / "cs_prayers_clea
 
 _PETITIONS = ("упокой", "исцели", "утешь", "спаси", "помилуй", "даруй", "исполни", "услыши", "воскресни")
 
+MAX_BRIEF_CHARS = 1500
+
 
 def _load_samples() -> str:
     try:
@@ -158,7 +160,11 @@ def brief_to_text(b: PrayerBrief) -> str:
         f"- есть скорбящие близкие: {yes if b.has_mourners else no}",
         "Точных чисел в молитве не называй.",
     ]
-    return "\n".join(lines)
+    text = "\n".join(lines)
+    if len(text) > MAX_BRIEF_CHARS:
+        text = text[:MAX_BRIEF_CHARS]
+        log.debug("Brief обрезан с %d до %d символов", len(text) + (len(text) - MAX_BRIEF_CHARS), MAX_BRIEF_CHARS)
+    return text
 
 
 class PrayerGenerator:

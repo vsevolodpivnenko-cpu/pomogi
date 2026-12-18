@@ -19,6 +19,9 @@ from tests.helpers import (
     llm_responder,
     make_pipeline,
     make_router,
+    nosleep,
+    GOOD_PRAYER,
+    REVIEW_OK,
 )
 
 
@@ -271,3 +274,69 @@ def test_pregenerate_prayer_provider_failure_does_not_abort_pipeline():
     assert report.new_events == 1
     assert len(repo.preg_prayers) == 0
     assert len(repo.events) == 1
+
+
+def test_pregenerate_prayer_delay_between_events():
+    """Между предгенерацией молитв для разных событий есть пауза pregenerate_delay_seconds."""
+    import asyncio
+    from pomogi.config import Settings
+    from pomogi.pipeline import Pipeline
+
+    async def go():
+        repo = InMemoryRepository()
+        # Create a feed with TWO articles that will create TWO new events in one run
+        from tests.conftest import rss_feed, rss_item, extraction_json
+        from pomogi.collector.sources import Source
+        SRC = Source("test", "Test", "https://f.example/test")
+        feed = rss_feed(
+            rss_item("Major flood in Germany", "https://test.example/a1", "Heavy rains caused severe flooding in Germany. At least 5 people died and 30 were injured. Rescue teams working around the clock.", pub="Wed, 09 Dec 2026 10:00:00 GMT"),
+            rss_item("Earthquake in Japan", "https://test.example/a2", "Strong earthquake hit Japan. At least 3 people killed and 15 injured. Search and rescue operations ongoing.", pub="Wed, 09 Dec 2026 11:00:00 GMT"),
+        )
+        
+        settings = Settings(pregenerate_delay_seconds=5)
+        
+        # Need to track sleep calls
+        sleeps: list[float] = []
+        
+        async def tracking_sleep(d: float) -> None:
+            sleeps.append(d)
+            return await nosleep(d)
+        
+        # Custom responder that handles both articles
+        def multi_responder(request):
+            if "строгий редактор" in request.system:
+                return REVIEW_OK
+            if "аналитик новостей" in request.system:
+                u = request.user
+                if "Germany" in u:
+                    return extraction_json(
+                        title="Major flood in Germany",
+                        country="Germany",
+                        event_type="natural",
+                        dead={"value": 5, "evidence_quote": "5 people died"},
+                        injured={"value": 30, "evidence_quote": "30 were injured"},
+                        rescue_operation={"value": True, "evidence_quote": "Rescue teams working around the clock"},
+                    )
+                elif "Japan" in u:
+                    return extraction_json(
+                        title="Earthquake in Japan",
+                        country="Japan",
+                        event_type="natural",
+                        dead={"value": 3, "evidence_quote": "3 people killed"},
+                        injured={"value": 15, "evidence_quote": "15 injured"},
+                        rescue_operation={"value": True, "evidence_quote": "Search and rescue operations ongoing"},
+                    )
+            return GOOD_PRAYER
+        
+        router, _ = make_router(multi_responder)
+        fetcher = FakeFetcher({SRC.url: feed})
+        pipeline = Pipeline(
+            repo, router, fetcher, settings, sources=(SRC,), sleep=tracking_sleep
+        )
+        await pipeline.run()
+        
+        return sleeps
+
+    sleeps = run(go())
+    # Should have one sleep of 5 seconds between the two pregenerations
+    assert 5.0 in sleeps or any(abs(s - 5.0) < 0.01 for s in sleeps)

@@ -46,7 +46,12 @@ def build_router(settings: Settings, http: HttpxClient, repo: Repository | None 
         if repo is not None:
             await repo.add_usage(provider, ok, datetime.now(timezone.utc).strftime("%Y-%m-%d"))
 
-    return LLMRouter(providers=providers, usage_sink=sink)
+    return LLMRouter(
+        providers=providers,
+        usage_sink=sink,
+        rate_limit_retries=settings.llm_rate_limit_retries,
+        rate_limit_retry_delay=settings.llm_rate_limit_retry_delay_seconds,
+    )
 
 
 def build_runtime(settings: Settings) -> Runtime:

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
@@ -140,7 +141,10 @@ class Pipeline:
             report.processed += 1
 
         if self.settings.pregenerate_prayers:
-            for eid in self._new_event_ids:
+            sleep_fn = self._sleep or asyncio.sleep
+            for i, eid in enumerate(self._new_event_ids):
+                if i > 0:
+                    await sleep_fn(self.settings.pregenerate_delay_seconds)
                 await self._pregenerate_prayer(eid)
 
     async def _store(self, art: ArticleRecord, v, report: RunReport, now: datetime) -> None:  # type: ignore[no-untyped-def]

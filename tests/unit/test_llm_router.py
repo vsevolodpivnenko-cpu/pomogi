@@ -41,26 +41,29 @@ def test_primary_used_when_healthy():
 
 
 def test_failover_on_rate_limit_and_primary_disabled_afterwards():
-    a = FakeProvider("gemini", [RateLimited("429", 30)])
+    # With default rate_limit_retries=2, the provider is retried 2 times before failover
+    a = FakeProvider("gemini", [RateLimited("429", 30), RateLimited("429", 30), RateLimited("429", 30)])
     b = FakeProvider("groq", ["from groq", "from groq 2"])
     r = router([a, b])
     assert run(r.generate_text(system="s", user="u"))[1] == "groq"
     assert run(r.generate_text(system="s", user="u"))[1] == "groq"
-    assert len(a.calls) == 1  # во втором запросе gemini не дёргали: он «остывает»
+    assert len(a.calls) == 3  # 2 retries + 1 initial call = 3 calls before failover
     assert r.status()["gemini"]["available"] is False
 
 
 def test_rate_limit_backoff_expires_and_streak_grows():
     clock = Clock()
-    a = FakeProvider("gemini", [RateLimited("429"), RateLimited("429"), "ok"])
-    b = FakeProvider("groq", ["g1", "g2", "g3"])
+    # With rate_limit_retries=2, first call makes 3 attempts (1 initial + 2 retries), streak=3, backoff=240s
+    a = FakeProvider("gemini", [
+        RateLimited("429"), RateLimited("429"), RateLimited("429"),  # first call: 3 calls, streak=3, backoff 240s
+        "ok"  # third call: after backoff expires, should work
+    ])
+    b = FakeProvider("groq", ["g1", "g2"])
     r = router([a, b], clock)
-    run(r.generate_text(system="s", user="u"))
-    clock.t += timedelta(seconds=61)  # первая пауза 60 с
-    run(r.generate_text(system="s", user="u"))  # снова 429 → пауза 120 с
-    clock.t += timedelta(seconds=61)
-    assert r.available("gemini") is False
-    clock.t += timedelta(seconds=61)
+    run(r.generate_text(system="s", user="u"))  # failover to groq g1
+    clock.t += timedelta(seconds=241)  # backoff 240s expires
+    assert r.available("gemini") is True
+    # Second call should use gemini again
     assert run(r.generate_text(system="s", user="u"))[1] == "gemini"
 
 
@@ -104,8 +107,9 @@ def test_falls_over_after_attempts_exhausted():
 
 
 def test_all_unavailable_raises_so_job_is_deferred():
+    # With rate_limit_retries=2, need 3 RateLimited per provider
     a = FakeProvider("gemini", [QuotaExhausted("d")])
-    b = FakeProvider("groq", [RateLimited("429")])
+    b = FakeProvider("groq", [RateLimited("429"), RateLimited("429"), RateLimited("429")])
     with pytest.raises(AllProvidersUnavailable) as ei:
         run(router([a, b]).generate_text(system="s", user="u"))
     assert ei.value.provider_errors == [
@@ -162,12 +166,33 @@ def test_usage_sink_called_for_success_and_failure():
     async def sink(name: str, ok: bool) -> None:
         calls.append((name, ok))
 
-    a = FakeProvider("gemini", [RateLimited("429")])
+    # With rate_limit_retries=2, gemini is called 3 times (1 initial + 2 retries) before failover
+    a = FakeProvider("gemini", [RateLimited("429"), RateLimited("429"), RateLimited("429")])
     b = FakeProvider("groq", ["ok"])
     run(router([a, b], usage_sink=sink).generate_text(system="s", user="u"))
-    assert calls == [("gemini", False), ("groq", True)]
+    assert calls == [("gemini", False), ("gemini", False), ("gemini", False), ("groq", True)]
 
 
 def test_no_providers_configured():
     with pytest.raises(AllProvidersUnavailable):
         run(router([]).generate_text(system="s", user="u"))
+
+
+def test_rate_limit_retries_same_provider_before_failover():
+    """При 429 провайдер повторяется rate_limit_retries раз перед фейловером."""
+    # rate_limit_retries=1: 1 initial + 1 retry = 2 calls before failover
+    a = FakeProvider("gemini", [RateLimited("429", 30), RateLimited("429", 30)])
+    b = FakeProvider("groq", ["from groq"])
+    r = router([a, b], rate_limit_retries=1, rate_limit_retry_delay=0.01)
+    assert run(r.generate_text(system="s", user="u"))[1] == "groq"
+    assert len(a.calls) == 2  # 1 initial + 1 retry
+
+
+def test_rate_limit_retries_zero_disables_immediately():
+    """rate_limit_retries=0 отключает провайдер сразу без повторов."""
+    a = FakeProvider("gemini", [RateLimited("429", 30)])
+    b = FakeProvider("groq", ["from groq"])
+    r = router([a, b], rate_limit_retries=0)
+    assert run(r.generate_text(system="s", user="u"))[1] == "groq"
+    assert len(a.calls) == 1
+    assert r.status()["gemini"]["available"] is False

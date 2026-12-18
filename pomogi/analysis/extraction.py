@@ -108,6 +108,12 @@ async def extract_from_article(router: LLMRouter, *, title: str, text: str) -> E
     settings = Settings.from_env()
     mode = settings.news_filter_mode
 
+    # Обрезаем текст статьи до настроенного лимита
+    max_chars = settings.max_article_chars
+    if len(text) > max_chars:
+        text = text[:max_chars]
+        log.debug("Текст статьи обрезан с %d до %d символов", len(text) + (len(text) - max_chars), max_chars)
+
     if mode == "mvp":
         system_prompt = SYSTEM_PROMPT_MVP
     elif mode == "strict":
