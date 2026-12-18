@@ -13,6 +13,7 @@ import os
 from pomogi.bot.service import BotService, Reply
 from pomogi.config import Settings
 from pomogi.logging_setup import setup_logging
+from pomogi.security import parse_callback
 
 log = logging.getLogger(__name__)
 WEBHOOK_PATH = "/telegram/webhook"
@@ -78,19 +79,30 @@ def build_dispatcher(service: BotService):  # type: ignore[no-untyped-def]
         await cb.answer(text="Составляю молитву, подождите…")
         if cb.from_user is None or not isinstance(cb.message, Message):
             return
+        parsed = parse_callback(cb.data)
         try:
             reply = await service.on_callback(cb.from_user.id, cb.data)
         except Exception:
             log.exception("Ошибка обработчика callback")
             await _edit_or_answer(cb.message, "Произошла ошибка. Попробуйте ещё раз позже.")
             return
-        if reply is not None:
-            await _edit_or_answer(
-                cb.message,
+        if reply is None:
+            return
+        # «ДАЛЕЕ» после молитвы — новое сообщение, молитва остаётся в предыдущем.
+        # «ПОМОГИ» / «ПОМОЧЬ» — правка текущего сообщения (как раньше).
+        if parsed is not None and parsed[0] == "next":
+            await cb.message.answer(
                 reply.text,
                 reply_markup=_markup(reply),
                 disable_web_page_preview=reply.disable_preview,
             )
+            return
+        await _edit_or_answer(
+            cb.message,
+            reply.text,
+            reply_markup=_markup(reply),
+            disable_web_page_preview=reply.disable_preview,
+        )
 
     dp = Dispatcher()
     dp.include_router(router)
