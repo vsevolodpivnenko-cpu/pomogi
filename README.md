@@ -51,7 +51,7 @@ LLM: Gemini (основной) → DeepSeek (резервный), переклю
 1. Загрузите проект в **публичный** репозиторий GitHub (секретов в коде нет).
 2. **Миграции**: при старте контейнера `alembic upgrade head` выполняется автоматически (`Dockerfile`). Локально: `DATABASE_URL=... alembic upgrade head`.
 3. **Бот на Render**: создайте Web Service из репозитория (Docker, план **Free**; `render.yaml` описывает это). Задайте переменные окружения из `.env.example`. `PUBLIC_BASE_URL` — адрес сервиса вида `https://<имя>.onrender.com` (известен после создания; задайте и перезапустите). При старте бот сам вызывает `setWebhook` с вашим секретом; запросы без верного заголовка `X-Telegram-Bot-Api-Secret-Token` отклоняются.
-4. **Сбор новостей**: в репозитории GitHub → Settings → Secrets and variables → Actions добавьте секреты `DATABASE_URL`, `GEMINI_API_KEY`, `GROQ_API_KEY` (и при желании переменные `GEMINI_MODEL`, `GROQ_MODEL`). Workflow `.github/workflows/collect.yml` запускается каждые 15 минут; первый запуск можно инициировать вручную (`workflow_dispatch`).
+4. **Сбор новостей**: в репозитории GitHub → Settings → Secrets and variables → Actions добавьте секреты `DATABASE_URL`, `GEMINI_API_KEY`, `GROQ_API_KEY` (и при желании переменные `GEMINI_MODEL`, `GROQ_MODEL`). Workflow `.github/workflows/collect.yml` запускается раз в 2 часа; первый запуск можно инициировать вручную (`workflow_dispatch`).
 
 ## Проверка работы (после развёртывания)
 
