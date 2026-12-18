@@ -18,7 +18,7 @@ from pomogi.collector.fetcher import HttpxFeedFetcher, fetch_with_retries
 from pomogi.collector.rss import parse_feed
 from pomogi.collector.sources import SOURCES
 from pomogi.llm.base import LLMRequest
-from pomogi.llm.deepseek import DeepSeekProvider
+from pomogi.llm.groq import GroqProvider
 from pomogi.llm.gemini import GeminiProvider
 from pomogi.llm.http import HttpxClient
 from tests.conftest import run
@@ -59,13 +59,13 @@ def test_gemini_real_call():
     assert "ok" in run(go()).lower()
 
 
-def test_deepseek_real_call():
-    _need("DEEPSEEK_API_KEY")
+def test_groq_real_call():
+    _need("GROQ_API_KEY")
 
     async def go():
         http = HttpxClient()
         try:
-            return await DeepSeekProvider(os.environ["DEEPSEEK_API_KEY"], os.environ.get("DEEPSEEK_MODEL", "deepseek-chat"), http).generate(JSON_REQ)
+            return await GroqProvider(os.environ["GROQ_API_KEY"], os.environ.get("GROQ_MODEL", "openai/gpt-oss-20b"), http).generate(JSON_REQ)
         finally:
             await http.aclose()
 

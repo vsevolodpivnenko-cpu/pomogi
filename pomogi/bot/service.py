@@ -31,7 +31,7 @@ def _is_quota_exhausted(st: dict[str, object]) -> bool:
     return "квота" in reason or "бюджет" in reason
 
 
-_PROVIDER_RU = {"gemini": "Гемини", "deepseek": "Дипсик"}
+_PROVIDER_RU = {"gemini": "Гемини", "groq": "Грок"}
 
 
 def _format_provider_errors(errors: list[tuple[str, str, str]]) -> str:

@@ -1,4 +1,4 @@
-"""Адаптеры Gemini/DeepSeek проверяются на фальшивом HTTP-клиенте: это проверка нашего разбора ответов,
+"""Адаптеры Gemini/Groq проверяются на фальшивом HTTP-клиенте: это проверка нашего разбора ответов,
 а НЕ доказательство совместимости с реальными API (см. tests/live)."""
 
 from __future__ import annotations
@@ -16,8 +16,8 @@ from pomogi.llm.base import (
     QuotaExhausted,
     RateLimited,
 )
-from pomogi.llm.deepseek import DeepSeekProvider
 from pomogi.llm.gemini import GeminiProvider
+from pomogi.llm.groq import GroqProvider
 from tests.conftest import run
 
 REQ = LLMRequest("sys", "user", {"type": "object"}, 0.0, 100)
@@ -43,7 +43,7 @@ def gem_ok(text: str, finish: str = "STOP") -> HttpResult:
     return res(200, {"candidates": [{"finishReason": finish, "content": {"parts": [{"text": text}]}}]})
 
 
-def deepseek_ok(text: str, finish: str = "stop") -> HttpResult:
+def groq_ok(text: str, finish: str = "stop") -> HttpResult:
     return res(200, {"choices": [{"finish_reason": finish, "message": {"content": text}}]})
 
 
@@ -102,12 +102,12 @@ def test_gemini_thought_parts_ignored():
     assert run(GeminiProvider("K", "m", FakeHttp(r)).generate(REQ)) == "answer"
 
 
-# ---------- DeepSeek ----------
-def test_deepseek_success_and_request_shape():
-    http = FakeHttp(deepseek_ok("hi"))
-    assert run(DeepSeekProvider("SECRET", "deepseek-chat", http).generate(LLMRequest("s", "u"))) == "hi"
+# ---------- Groq ----------
+def test_groq_success_and_request_shape():
+    http = FakeHttp(groq_ok("hi"))
+    assert run(GroqProvider("SECRET", "openai/gpt-oss-20b", http).generate(LLMRequest("s", "u"))) == "hi"
     url, headers, body = http.sent[0]
-    assert url == "https://api.deepseek.com/v1/chat/completions" and headers["Authorization"] == "Bearer SECRET"
+    assert url == "https://api.groq.com/openai/v1/chat/completions" and headers["Authorization"] == "Bearer SECRET"
     assert "SECRET" not in url  # ключ не попадает в URL (и в логи httpx)
     assert body["messages"][0]["role"] == "system"
     assert body["messages"][0]["content"] == "s"
@@ -115,9 +115,9 @@ def test_deepseek_success_and_request_shape():
     assert body["messages"][1]["content"] == "u"
 
 
-def test_deepseek_json_object_when_schema_requested():
-    http = FakeHttp(deepseek_ok("{}"))
-    run(DeepSeekProvider("K", "deepseek-chat", http).generate(REQ))
+def test_groq_json_object_when_schema_requested():
+    http = FakeHttp(groq_ok("{}"))
+    run(GroqProvider("K", "llama-3.1-8b-instant", http).generate(REQ))
     assert body_response_format(http.sent[0][2]) == {"type": "json_object"}
 
 
@@ -129,25 +129,25 @@ def test_deepseek_json_object_when_schema_requested():
         (res(401), AuthError),
         (res(500), ProviderUnavailable),
         (res(200, {"choices": []}), InvalidResponse),
-        (deepseek_ok("cut", "length"), InvalidResponse),
-        (deepseek_ok("   "), InvalidResponse),
+        (groq_ok("cut", "length"), InvalidResponse),
+        (groq_ok("   "), InvalidResponse),
     ],
 )
-def test_deepseek_error_mapping(result, exc):
+def test_groq_error_mapping(result, exc):
     with pytest.raises(exc):
-        run(DeepSeekProvider("K", "m", FakeHttp(result)).generate(LLMRequest("s", "u")))
+        run(GroqProvider("K", "m", FakeHttp(result)).generate(LLMRequest("s", "u")))
 
 
 def body_response_format(body: dict[str, Any]) -> Any:
     return body.get("response_format")
 
 
-def test_deepseek_retry_after_propagates():
+def test_groq_retry_after_propagates():
     with pytest.raises(RateLimited) as ei:
-        run(DeepSeekProvider("K", "m", FakeHttp(res(429, {"error": {"message": "slow"}}, {"retry-after": "7"}))).generate(LLMRequest("s", "u")))
+        run(GroqProvider("K", "m", FakeHttp(res(429, {"error": {"message": "slow"}}, {"retry-after": "7"}))).generate(LLMRequest("s", "u")))
     assert ei.value.retry_after == 7.0
 
 
-def test_deepseek_network_error_passthrough():
+def test_groq_network_error_passthrough():
     with pytest.raises(ProviderUnavailable):
-        run(DeepSeekProvider("K", "m", FakeHttp(ProviderUnavailable("Timeout"))).generate(LLMRequest("s", "u")))
+        run(GroqProvider("K", "m", FakeHttp(ProviderUnavailable("Timeout"))).generate(LLMRequest("s", "u")))

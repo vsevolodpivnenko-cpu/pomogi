@@ -152,7 +152,7 @@ def test_llm_down_combined_error_message():
         repo = InMemoryRepository()
         providers = [
             FakeProvider("gemini", [QuotaExhausted("daily")]),
-            FakeProvider("deepseek", [ProviderUnavailable("503")] * 3),
+            FakeProvider("groq", [ProviderUnavailable("503")] * 3),
         ]
         router = LLMRouter(providers, now=lambda: NOW, sleep=nosleep)
         svc = BotService(
@@ -164,7 +164,7 @@ def test_llm_down_combined_error_message():
         return await svc.on_callback(U, f"pray:{eid}"), repo
 
     r, repo = run(go())
-    assert "Гемини исчерпал лимит токенов / Дипсик недоступен" in r.text
+    assert "Гемини исчерпал лимит токенов / Грок недоступен" in r.text
     assert repo.prayers == {}
 
 

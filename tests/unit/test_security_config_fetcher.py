@@ -60,7 +60,7 @@ def test_injection_detector():
 def test_redact_secrets():
     s = (
         "token 123456789:AAFabcdefghijklmnopqrstuvwxyz0123456 key AIzaSyA1234567890abcdefghijklmn "
-        "deepseek sk-abcdefghijklmnopqrstuvwxyz Authorization: Bearer abcdef1234567890xyz "
+        "groq gsk-abcdefghijklmnopqrstuvwxyz Authorization: Bearer abcdef1234567890xyz "
         "db postgresql+asyncpg://user:p4ssw0rd@host/db secret_token=abc123def456"
     )
     out = redact(s)
@@ -90,12 +90,12 @@ def test_settings_from_env_parsing():
         }
     )
     assert s.telegram_bot_token == "t" and s.admin_user_ids == {1, 2, 3}
-    assert s.public_base_url == "https://a.b" and s.max_articles_per_run == 5 and s.gemini_daily_budget == 200
+    assert s.public_base_url == "https://a.b" and s.max_articles_per_run == 5
 
 
 def test_empty_env_values_fall_back_to_defaults():
-    s = Settings.from_env({"GEMINI_MODEL": "", "DEEPSEEK_MODEL": "  ", "LOG_LEVEL": ""})
-    assert s.gemini_model == "gemini-3.5-flash-lite" and s.deepseek_model == "deepseek-chat" and s.log_level == "INFO"
+    s = Settings.from_env({"GEMINI_MODEL": "", "GROQ_MODEL": "  ", "LOG_LEVEL": ""})
+    assert s.gemini_model == "gemini-3.5-flash-lite" and s.groq_model == "openai/gpt-oss-20b" and s.log_level == "INFO"
 
 
 def test_settings_rejects_bad_webhook_secret_and_require():

@@ -43,7 +43,7 @@ LLM: Gemini (основной) → DeepSeek (резервный), переклю
 3. **Ваш Telegram ID** (для `/admin_status`) → `ADMIN_USER_IDS` (узнать можно у любого бота-«userinfo»; несколько ID через запятую).
 4. **База данных Neon.** Зарегистрируйтесь на neon.com (без карты по их условиям на дату исследования), создайте проект, скопируйте connection string → `DATABASE_URL`. Формат `postgresql://…?sslmode=require` приведётся к драйверу asyncpg автоматически.
 5. **Ключ Gemini.** В [Google AI Studio](https://aistudio.google.com) создайте API-ключ **без включения биллинга** → `GEMINI_API_KEY`. Модель по умолчанию `gemini-3.1-flash-lite` (бесплатный уровень подтверждён на странице цен); другую задавайте `GEMINI_MODEL` только после проверки её бесплатных лимитов в AI Studio.
-6. **Ключ DeepSeek** (резерв) на [platform.deepseek.com](https://platform.deepseek.com) → `DEEPSEEK_API_KEY`.
+6. **Ключ Groq** (резерв) на [console.groq.com](https://console.groq.com) → `GROQ_API_KEY`.
 7. Остальные переменные — в [.env.example](.env.example) (скопируйте в `.env` для локального запуска; `.env` в `.gitignore`).
 
 ## Развёртывание
@@ -51,7 +51,7 @@ LLM: Gemini (основной) → DeepSeek (резервный), переклю
 1. Загрузите проект в **публичный** репозиторий GitHub (секретов в коде нет).
 2. **Миграции**: при старте контейнера `alembic upgrade head` выполняется автоматически (`Dockerfile`). Локально: `DATABASE_URL=... alembic upgrade head`.
 3. **Бот на Render**: создайте Web Service из репозитория (Docker, план **Free**; `render.yaml` описывает это). Задайте переменные окружения из `.env.example`. `PUBLIC_BASE_URL` — адрес сервиса вида `https://<имя>.onrender.com` (известен после создания; задайте и перезапустите). При старте бот сам вызывает `setWebhook` с вашим секретом; запросы без верного заголовка `X-Telegram-Bot-Api-Secret-Token` отклоняются.
-4. **Сбор новостей**: в репозитории GitHub → Settings → Secrets and variables → Actions добавьте секреты `DATABASE_URL`, `GEMINI_API_KEY`, `DEEPSEEK_API_KEY` (и при желании переменные `GEMINI_MODEL`, `DEEPSEEK_MODEL`). Workflow `.github/workflows/collect.yml` запускается каждые 15 минут; первый запуск можно инициировать вручную (`workflow_dispatch`).
+4. **Сбор новостей**: в репозитории GitHub → Settings → Secrets and variables → Actions добавьте секреты `DATABASE_URL`, `GEMINI_API_KEY`, `GROQ_API_KEY` (и при желании переменные `GEMINI_MODEL`, `GROQ_MODEL`). Workflow `.github/workflows/collect.yml` запускается каждые 15 минут; первый запуск можно инициировать вручную (`workflow_dispatch`).
 
 ## Проверка работы (после развёртывания)
 
