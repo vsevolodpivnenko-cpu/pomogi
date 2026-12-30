@@ -150,7 +150,6 @@ class LLMRouter:
                 except RateLimited as exc:
                     await self._record(name, False)
                     st = self._state(name)
-                    st.rate_limit_streak += 1
                     
                     # Retry the same provider on rate limit up to rate_limit_retries times
                     if attempt <= self.rate_limit_retries:
@@ -161,6 +160,7 @@ class LLMRouter:
                         continue
                     
                     # All retries exhausted, disable provider and move to next
+                    st.rate_limit_streak += 1
                     delay = min(60.0 * 2 ** (st.rate_limit_streak - 1), MAX_RATE_LIMIT_BACKOFF)
                     delay = max(delay, exc.retry_after or 0.0)
                     self._disable(name, self.now() + timedelta(seconds=delay), "429 rate limit")
