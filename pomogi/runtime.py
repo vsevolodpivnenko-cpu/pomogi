@@ -40,7 +40,7 @@ def build_router(settings: Settings, http: HttpxClient, repo: Repository | None 
     if settings.groq_api_key:
         providers.append(GroqProvider(settings.groq_api_key, settings.groq_model, http))
     if not providers:
-        raise RuntimeError("Не задан ни один LLM-ключ (GEMINI_API_KEY / GROQ_API_KEY)")
+        log.warning("Не задан ни один LLM-ключ (GEMINI_API_KEY / GROQ_API_KEY) — молитва будет недоступна")
 
     async def sink(provider: str, ok: bool) -> None:
         if repo is not None:

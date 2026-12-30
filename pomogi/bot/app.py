@@ -3,10 +3,19 @@
 Сверено с документацией aiogram (docs.aiogram.dev, «Webhook»): SimpleRequestHandler(secret_token=...),
 setup_application, Bot.set_webhook(secret_token=...). Бот только читает готовые события из БД и вызывает LLM
 для молитвы; сбор новостей здесь не выполняется.
+
+Режимы запуска:
+  * вебхук (по умолчанию): требует TELEGRAM_BOT_TOKEN, TELEGRAM_WEBHOOK_SECRET,
+    PUBLIC_BASE_URL, DATABASE_URL — для продакшена на хостинге.
+  * polling (--polling или POLLING=1): требует только TELEGRAM_BOT_TOKEN — для локальной
+    разработки. Без DATABASE_URL используется InMemoryRepository; без LLM-ключей молитва
+    недоступна, но /start и /help работают.
 """
 
 from __future__ import annotations
 
+import argparse
+import asyncio
 import logging
 import os
 
@@ -130,6 +139,25 @@ def build_dispatcher(service: BotService):  # type: ignore[no-untyped-def]
     return dp
 
 
+def _build_runtime_fallback(settings: Settings):
+    """Fallback runtime без DATABASE_URL и LLM-ключей (для polling режима локальной разработки).
+
+    Использует InMemoryRepository и пустой LLMRouter — молитва будет недоступна,
+    но /start, /help и просмотр событий работают.
+    """
+    from datetime import datetime, timezone
+
+    from pomogi.llm.router import LLMRouter
+    from pomogi.prayer.generator import PrayerGenerator
+    from pomogi.runtime import Runtime
+    from pomogi.storage.memory import InMemoryRepository
+
+    repo = InMemoryRepository()
+    router = LLMRouter([], now=lambda: datetime.now(timezone.utc))
+    prayers = PrayerGenerator(router)
+    return Runtime(repo, router, prayers, _closers=[])
+
+
 def create_app(settings: Settings):  # type: ignore[no-untyped-def]
     from aiogram import Bot
     from aiogram.client.default import DefaultBotProperties
@@ -178,13 +206,69 @@ def create_app(settings: Settings):  # type: ignore[no-untyped-def]
     return app
 
 
-def main() -> None:
+def _run_polling(settings: Settings) -> None:
+    """Запуск бота в режиме long-polling (без вебхука, без обязательных env var кромe токена)."""
+    from aiogram import Bot, Dispatcher
+    from aiogram.client.default import DefaultBotProperties
+    from aiogram.enums import ParseMode
+
+    if not settings.telegram_bot_token:
+        log.error("Не задан TELEGRAM_BOT_TOKEN. Установите переменную окружения и перезапустите бота.")
+        return
+
+    try:
+        from pomogi.runtime import build_runtime
+
+        runtime = build_runtime(settings)
+    except (RuntimeError, ImportError) as exc:
+        log.warning("Не удалось собрать полный runtime (%s) — используется fallback (in-memory, без LLM).", exc)
+        runtime = _build_runtime_fallback(settings)
+
+    service = BotService(
+        runtime.repo, runtime.prayers, settings.admin_user_ids, provider_status=runtime.router.status
+    )
+    bot = Bot(settings.telegram_bot_token, default=DefaultBotProperties(parse_mode=ParseMode.HTML))
+    dp = build_dispatcher(service)
+
+    log.info("Бот запущен в режиме long-polling")
+    try:
+        asyncio.run(dp.start_polling(bot, allowed_updates=["message", "callback_query"]))
+    except KeyboardInterrupt:
+        log.info("Бот остановлен пользователем")
+    finally:
+        try:
+            asyncio.run(runtime.close())
+        except Exception:  # noqa: BLE001
+            log.exception("Ошибка при закрытии runtime")
+
+
+def _run_webhook(settings: Settings) -> None:
+    """Запуск в режиме вебхука (продакшен). Требует все обязательные env var."""
     from aiohttp import web
+
+    settings.require("telegram_bot_token", "telegram_webhook_secret", "public_base_url", "database_url")
+    port = int(os.environ.get("PORT", "8080"))
+    web.run_app(create_app(settings), host="0.0.0.0", port=port)  # noqa: S104 - за прокси хостинга
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Telegram-бот ПОМОГИ")
+    parser.add_argument(
+        "--polling",
+        action="store_true",
+        help="Режим long-polling (без вебхука; требует только TELEGRAM_BOT_TOKEN)",
+    )
+    args = parser.parse_args()
+
+    polling = args.polling or os.environ.get("POLLING", "").lower() in ("1", "true", "yes", "on")
 
     settings = Settings.from_env()
     setup_logging(settings.log_level)
-    port = int(os.environ.get("PORT", "8080"))
-    web.run_app(create_app(settings), host="0.0.0.0", port=port)  # noqa: S104 - за прокси хостинга
+
+    if polling:
+        _run_polling(settings)
+    else:
+        _run_webhook(settings)
 
 
 if __name__ == "__main__":
