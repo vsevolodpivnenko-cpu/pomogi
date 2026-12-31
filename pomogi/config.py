@@ -30,7 +30,7 @@ class Settings(BaseModel):
     pregenerate_prayers: bool = True
     pregenerate_delay_seconds: int = Field(default=12, ge=0, le=60)
     max_article_chars: int = Field(default=1500, ge=100, le=5000)
-    llm_rate_limit_retries: int = Field(default=2, ge=0, le=5)
+    llm_rate_limit_retries: int = Field(default=0, ge=0, le=5)
     llm_rate_limit_retry_delay_seconds: float = Field(default=15.0, ge=1.0, le=60.0)
     log_level: str = "INFO"
 
@@ -81,7 +81,7 @@ class Settings(BaseModel):
             pregenerate_prayers=flag("PREGENERATE_PRAYERS", True),
             pregenerate_delay_seconds=num("PREGENERATE_DELAY_SECONDS", 12),
             max_article_chars=num("MAX_ARTICLE_CHARS", 1500),
-            llm_rate_limit_retries=num("LLM_RATE_LIMIT_RETRIES", 2),
+            llm_rate_limit_retries=num("LLM_RATE_LIMIT_RETRIES", 0),
             llm_rate_limit_retry_delay_seconds=float(get("LLM_RATE_LIMIT_RETRY_DELAY_SECONDS", "15.0")),
             log_level=get("LOG_LEVEL", "INFO").upper() or "INFO",
         )

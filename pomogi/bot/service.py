@@ -134,11 +134,13 @@ class BotService:
         provider_status: Callable[[], dict[str, dict[str, object]]] | None = None,
         limiter: _Limiter | None = None,
         now: Callable[[], datetime] = lambda: datetime.now(timezone.utc),
+        sleep: Callable[[float], object] | None = None,
     ) -> None:
         self.repo, self.prayers, self.admin_ids = repo, prayers, admin_ids
         self._status = provider_status
         self._limiter = limiter or _Limiter()
         self._now = now
+        self._sleep = sleep or asyncio.sleep
         self._locks: dict[tuple[int, int], asyncio.Lock] = {}
 
     # ----- экраны -----
@@ -193,10 +195,13 @@ class BotService:
         if not self._limiter.allow(user_id):
             return Reply("Слишком часто. Подождите немного и нажмите «ПОМОЧЬ» ещё раз.", _kb(retry_row, next_row))
         MAX_ATTEMPTS = 3
-        RETRY_DELAY = 3  # seconds
+        RETRY_DELAY = 10  # seconds — даём провайдерам время восстановиться
         reply: Reply | None = None
         for attempt in range(1, MAX_ATTEMPTS + 1):
             try:
+                # Небольшая пауза перед генерацией, чтобы не перегружать провайдеров
+                if attempt == 1:
+                    await self._sleep(2)
                 prayer = await self.prayers.generate(card, review=False)
                 stored = await self.repo.save_prayer(
                     user_id, event_id, prayer.text, prayer.provider
@@ -213,7 +218,7 @@ class BotService:
                         _kb(retry_row, next_row),
                     )
                     break
-                await asyncio.sleep(RETRY_DELAY)
+                await self._sleep(RETRY_DELAY)
             except AllProvidersUnavailable as exc:
                 log.warning(
                     "Все провайдеры недоступны (попытка %d/%d): %s", attempt, MAX_ATTEMPTS, exc
@@ -228,7 +233,8 @@ class BotService:
                         _kb(retry_row, next_row),
                     )
                     break
-                await asyncio.sleep(RETRY_DELAY)
+                # При полном отключении провайдеров ждём дольше
+                await self._sleep(RETRY_DELAY * 3)
         assert reply is not None
         return reply
 

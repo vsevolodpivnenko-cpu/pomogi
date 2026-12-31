@@ -24,7 +24,7 @@ def make(script=llm_responder, providers=None, **kw):
         providers = [FakeProvider("gemini", script)]
     router = LLMRouter(providers, now=lambda: NOW, sleep=nosleep)
     svc = BotService(repo, PrayerGenerator(router), kw.pop("admin_ids", frozenset()), provider_status=router.status,
-                     limiter=kw.pop("limiter", _Limiter(min_gap=0.0, per_hour=100)), now=lambda: NOW)  # fmt: skip
+                     limiter=kw.pop("limiter", _Limiter(min_gap=0.0, per_hour=100)), now=lambda: NOW, sleep=nosleep)  # fmt: skip
     return repo, svc, providers
 
 
@@ -100,7 +100,7 @@ def test_double_tap_runs_generation_once():
         repo = InMemoryRepository()
         prov = Slow("gemini", llm_responder)
         svc = BotService(repo, PrayerGenerator(LLMRouter([prov], now=lambda: NOW, sleep=nosleep)),
-                         limiter=_Limiter(min_gap=0.0), now=lambda: NOW)  # fmt: skip
+                         limiter=_Limiter(min_gap=0.0), now=lambda: NOW, sleep=nosleep)  # fmt: skip
         eid = await seed_event(repo)
         a, b = await asyncio.gather(svc.on_callback(U, f"pray:{eid}"), svc.on_callback(U, f"pray:{eid}"))
         return a, b, prov, svc
@@ -138,7 +138,6 @@ def test_prayer_not_sent_when_checks_fail_and_not_saved():
 
 
 def test_llm_down_gives_polite_retry(monkeypatch):
-    monkeypatch.setattr("pomogi.bot.service.asyncio.sleep", nosleep)
     async def go():
         repo, svc, _ = make([QuotaExhausted("daily")])
         eid = await seed_event(repo)
@@ -150,7 +149,6 @@ def test_llm_down_gives_polite_retry(monkeypatch):
 
 def test_llm_down_combined_error_message(monkeypatch):
     """Пользователь видит причину по каждому провайдеру через слэш."""
-    monkeypatch.setattr("pomogi.bot.service.asyncio.sleep", nosleep)
     async def go():
         repo = InMemoryRepository()
         providers = [
@@ -161,7 +159,7 @@ def test_llm_down_combined_error_message(monkeypatch):
         svc = BotService(
             repo, PrayerGenerator(router),
             provider_status=router.status,
-            limiter=_Limiter(min_gap=0.0, per_hour=100), now=lambda: NOW,
+            limiter=_Limiter(min_gap=0.0, per_hour=100), now=lambda: NOW, sleep=nosleep,
         )
         eid = await seed_event(repo)
         return await svc.on_callback(U, f"pray:{eid}"), repo
@@ -207,7 +205,6 @@ def test_admin_command_is_restricted():
 
 
 def test_retry_success_on_second_attempt(monkeypatch):
-    monkeypatch.setattr("pomogi.bot.service.asyncio.sleep", nosleep)
     async def go():
         repo, svc, providers = make([PrayerRejected(["тестовая ошибка"]), GOOD_PRAYER])
         eid = await seed_event(repo)
@@ -220,7 +217,6 @@ def test_retry_success_on_second_attempt(monkeypatch):
 
 
 def test_retry_success_on_third_attempt(monkeypatch):
-    monkeypatch.setattr("pomogi.bot.service.asyncio.sleep", nosleep)
     async def go():
         repo, svc, providers = make([PrayerRejected(["e1"]), PrayerRejected(["e2"]), GOOD_PRAYER])
         eid = await seed_event(repo)
@@ -233,7 +229,6 @@ def test_retry_success_on_third_attempt(monkeypatch):
 
 
 def test_retry_failure_after_three_attempts(monkeypatch):
-    monkeypatch.setattr("pomogi.bot.service.asyncio.sleep", nosleep)
     async def go():
         repo, svc, providers = make(
             [PrayerRejected(["e"]), PrayerRejected(["e"]), PrayerRejected(["e"])]
@@ -248,7 +243,6 @@ def test_retry_failure_after_three_attempts(monkeypatch):
 
 
 def test_retry_provider_failure_then_success(monkeypatch):
-    monkeypatch.setattr("pomogi.bot.service.asyncio.sleep", nosleep)
     async def go():
         repo, svc, providers = make([AllProvidersUnavailable("все недоступны"), GOOD_PRAYER])
         eid = await seed_event(repo)
@@ -261,7 +255,6 @@ def test_retry_provider_failure_then_success(monkeypatch):
 
 
 def test_retry_logs_attempt_numbers(monkeypatch, caplog):
-    monkeypatch.setattr("pomogi.bot.service.asyncio.sleep", nosleep)
     async def go():
         repo, svc, providers = make(
             [PrayerRejected(["err"]), PrayerRejected(["err"]), PrayerRejected(["err"])]
